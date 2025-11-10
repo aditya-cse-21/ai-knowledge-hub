@@ -1,4 +1,4 @@
-import axios from 'axios'
+import OpenAI from 'openai'
 import { GoogleGenerativeAI } from '@google/generative-ai'
 
 const summarizeMock = (content) => {
@@ -8,32 +8,37 @@ const summarizeMock = (content) => {
   return `${trimmed.slice(0, 120)}...`
 }
 
-const summarizeOpenAI = async (content) => {
+let openAIClient
+
+const getOpenAIClient = () => {
   const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) {
+  if (!apiKey) return null
+  if (!openAIClient) {
+    openAIClient = new OpenAI({ apiKey })
+  }
+  return openAIClient
+}
+
+const summarizeOpenAI = async (content) => {
+  const client = getOpenAIClient()
+  if (!client) {
     return summarizeMock(content)
   }
-  const response = await axios.post(
-    'https://api.openai.com/v1/chat/completions',
-    {
+  try {
+    const response = await client.chat.completions.create({
       model: 'gpt-4o-mini',
       messages: [
         { role: 'system', content: 'Summarize article content in 5-6 concise sentences.' },
         { role: 'user', content }
-      ]
-    },
-    {
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      timeout: 15000
-    }
-  )
-
-  const summary =
-    response.data?.choices?.[0]?.message?.content?.trim() || summarizeMock(content)
-  return summary
+      ],
+      temperature: 0.3
+    })
+    const summary = response.choices?.[0]?.message?.content?.trim()
+    return summary || summarizeMock(content)
+  } catch (error) {
+    console.error('OpenAI summarization failed, falling back to mock:', error.message)
+    return summarizeMock(content)
+  }
 }
 
 const summarizeGemini = async (content) => {
